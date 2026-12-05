@@ -1671,7 +1671,8 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/api/search":
             if not library():
                 return self._send(200, {"results": []})
-            return self._send(200, {"results": library().search(query.get("q", ""), topic=query.get("topic"), limit=25)})
+            results = library().search(query.get("q", ""), topic=query.get("topic"), limit=25, manual=True)
+            return self._send(200, {"results": results})
         return self._send(404, {"error": "not found"})
 
     def _status(self):

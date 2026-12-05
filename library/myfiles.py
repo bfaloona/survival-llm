@@ -92,11 +92,11 @@ class Combined:
     def labels(self):
         return ([LABEL + " (documents the person added)"] if self.mine else []) + (self.main.labels() if self.main else [])
 
-    def search(self, query, topic=None, limit=8):
+    def search(self, query, topic=None, limit=8, manual=False):
         """Their files first when a passage has most of the query's words, then the library, then their weaker matches.
         (Scores from a handful of files and from a million articles can't be compared directly.)"""
-        mine = self.mine.search(query, limit=limit, scores=True) if self.mine else []  # any topic: they're theirs
-        main = self.main.search(query, topic=topic, limit=limit) if self.main else []
+        mine = self.mine.search(query, limit=limit, scores=True, manual=manual) if self.mine else []  # any topic
+        main = self.main.search(query, topic=topic, limit=limit, manual=manual) if self.main else []
         need = max(1, round(len(query_words(query)) * 0.6))
         strong = [r for r in mine if r["matched"] >= need][:3]
         weak = [r for r in mine if r not in strong]

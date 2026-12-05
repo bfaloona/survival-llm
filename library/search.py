@@ -106,9 +106,20 @@ class Library:
     def _read(self, file_id, offset, length):
         return self._read_bytes(file_id, offset, length).decode("utf-8", "replace")
 
-    def search(self, query, topic=None, limit=8, scores=False):
+    def _articles(self, hits):
+        """How many articles the hits come from. The person sees one result per article, so three passages of one
+        long manual are one choice, not enough to stop looking."""
+        if len(hits) < 3:
+            return len(hits)
+        ids = [h[0] for h in hits]
+        return self.db.execute(f"SELECT COUNT(DISTINCT doc_id) FROM passages WHERE id IN ({','.join('?' * len(ids))})",
+                               ids).fetchone()[0]
+
+    def search(self, query, topic=None, limit=8, scores=False, manual=False):
         """Best passages for a keyword query, at most one per article. scores=True adds each result's ranking
-        score (lower is better) and how many of the query's words its passage contains, for merging result lists."""
+        score (lower is better) and how many of the query's words its passage contains, for merging result lists.
+        manual=True is the person searching the library themselves. It may work differently from the AI's search,
+        which the retrieval evals measure, so a change made for the person leaves the AI's results as they were."""
         words = query_words(query)
         if not words:
             return []
@@ -118,7 +129,7 @@ class Library:
             hits = self.db.execute(
                 "SELECT rowid, rank FROM fts WHERE fts MATCH ? AND rank MATCH 'bm25(4.0, 1.0)' "
                 "ORDER BY rank LIMIT 300", (joiner.join(terms),)).fetchall()
-            if len(hits) >= 3 or len(words) == 1:
+            if len(words) == 1 or (self._articles(hits) if manual else len(hits)) >= 3:
                 break
         if not hits:
             return []
