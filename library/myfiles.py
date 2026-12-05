@@ -16,7 +16,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 from library.passages import split_passages
-from library.search import Library, query_words
+from library.search import Library, plain_query, query_words
 
 KEY = "my-files"
 LABEL = "Your files"
@@ -97,7 +97,7 @@ class Combined:
         (Scores from a handful of files and from a million articles can't be compared directly.)"""
         mine = self.mine.search(query, limit=limit, scores=True, manual=manual) if self.mine else []  # any topic
         main = self.main.search(query, topic=topic, limit=limit, manual=manual) if self.main else []
-        need = max(1, round(len(query_words(query)) * 0.6))
+        need = max(1, round(len(query_words(plain_query(query) if manual else query)) * 0.6))
         strong = [r for r in mine if r["matched"] >= need][:3]
         weak = [r for r in mine if r not in strong]
         for r in mine:

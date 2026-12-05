@@ -120,7 +120,7 @@ class Library:
         score (lower is better) and how many of the query's words its passage contains, for merging result lists.
         manual=True is the person searching the library themselves. It may work differently from the AI's search,
         which the retrieval evals measure, so a change made for the person leaves the AI's results as they were."""
-        words = query_words(query)
+        words = query_words(plain_query(query) if manual else query)
         if not words:
             return []
         terms = ['"' + w.replace('"', "") + '"' for w in words]
@@ -211,6 +211,45 @@ class Library:
         with open(os.path.join(TEXT_DIR, path), "rb") as f:
             f.seek(offset)
             return f.read(length)
+
+
+# The person's own words for what the library calls something else, used only when they search themselves
+# (manual=True). Hand-kept: each entry fixed a real query on the Essentials library (in its comment). In order:
+# contractions typed without the apostrophe, plain words, UK spellings. Keys are whole words or phrases, matched
+# before stopwords drop ("up" and "out" are stopwords). No value holds a key, so the map can run twice.
+PLAIN_WORDS = [
+    ("wont", "won't"),            # bleeding wont stop: brake Q&A, now bleeding first aid second
+    ("cant", "can't"),            # cant breathe: a mattress riser, now respiratory failure
+    ("dont", "don't"),            # baby dont breathe: infant rescue breathing now second
+    ("doesnt", "doesn't"),        # baby doesnt breathe: rescue breathing for an infant now in the top 3
+    ("isnt", "isn't"),            # baby isnt breathing: infant rescue breathing first, not a whole manual
+    ("throwing up", "vomiting"),  # throwing up: baseball and an Army manual, now nausea and vomiting
+    ("threw up", "vomited"),      # threw up blood: a dog Q&A, now vomiting pages
+    ("puking", "vomiting"),       # puking: a cleaner Q&A, now vomiting pages
+    ("puke", "vomit"),
+    ("passed out", "fainting"),   # passed out: HIV and pregnancy, now syncope and fainting
+    ("kids", "child"),            # kid throwing up: kids' parties, now vomiting in children ("children" stems apart)
+    ("kid", "child"),
+    ("nose bleed", "nosebleed"),  # nose bleed: a list of complaints, now nosebleed pages
+    ("generator fumes", "generator carbon monoxide"),  # Ready.gov and carbon monoxide toxicity, not inhalation injury
+    ("diarrhoea", "diarrhea"),    # UK spellings: the UK medicines guide first, now WikEM and MedlinePlus
+    ("haemorrhage", "hemorrhage"),
+    ("haemorrhaging", "hemorrhaging"),
+    ("anaemia", "anemia"),
+    ("paediatric", "pediatric"),
+    ("oedema", "edema"),          # oedema legs: diuretic medicines, now leg swelling
+]
+# A phrase's words may be split by spaces or a hyphen ("throwing-up"); a possessive ending goes too ("kid's fever").
+_PLAIN = [(re.compile(r"(?<![\w'])" + r"[\s-]+".join(map(re.escape, k.split())) + r"(?:'s|')?(?![\w'])", re.I), v)
+          for k, v in PLAIN_WORDS]
+
+
+def plain_query(query):
+    """The person's query with PLAIN_WORDS applied (and a curly apostrophe made straight), for manual search only."""
+    query = query.replace("’", "'")
+    for pattern, value in _PLAIN:
+        query = pattern.sub(value, query)
+    return query
 
 
 def query_words(query):
