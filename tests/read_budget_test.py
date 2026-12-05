@@ -106,6 +106,19 @@ check("the room left holds the start of the next passage, cut at a line end, and
 over = [b for b in range(size1, size1 + size2 + 50, 7) if len(read(1, b)[0].encode()) > b]
 check("once the first passage fits, a read never goes over the limit", not over, over[:5])
 
+check("a cut passage ends with a mark the model can see", text.endswith(search.Library.CUT_MARK), text[-40:])
+got = read(1, size1 + 2 + search.Library.MIN_EXCERPT - 1)
+check("too little room adds nothing, and the next passage stays next", got == (FIRST, 2), got)
+
+raw = ("Boil water for one minute before you drink it. " * 8 + "\n\n## Storage\n\nKeep it covered.").encode()
+cut = search.Library._excerpt(raw, raw.index(b"## Storage") + len("## Storage") + 1)
+check("a cut start never ends on a heading", cut and not cut.rstrip().split("\n")[-1].startswith("#"), cut[-60:])
+
+raw = ("沸騰した水を一分間冷まし、清潔な容器に入れて保存してください。" * 20).encode()
+cut = search.Library._excerpt(raw, 500)
+check("a cut in Chinese or Japanese text keeps whole characters, within its room in bytes",
+      cut and "�" not in cut and len(cut.encode()) <= 500, (cut[-20:], len(cut.encode())))
+
 # The person's own files: the same text in their index, reached through Combined with ids offset by ID_OFFSET.
 mine_db = sqlite3.connect(os.path.join(TMP, "mine.sqlite"))
 mine_db.executescript(SCHEMA)
