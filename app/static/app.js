@@ -620,7 +620,7 @@ function renderSetup() {
       if (isArmed("change")) { armedKey = ""; changeSetup(); } else arm("change", () => { setupSig = ""; renderSetup(); });
     };
   }
-  if ($("ob-search")) $("ob-search").onclick = () => { showReader($("ob-search")); els.search.focus(); };
+  if ($("ob-search")) $("ob-search").onclick = () => openSearchPanel($("ob-search"));
   if ($("start-ollama")) $("start-ollama").onclick = () => api("/api/start-ollama", { method: "POST", body: "{}" }).then(loadStatus);
   if ($("ob-where")) $("ob-where").onclick = () => moveLibrary();
   if (focusedId && $(focusedId)) $(focusedId).focus();
@@ -932,7 +932,7 @@ async function ask(text) {
       else if (ev.type === "read") note(lookupLabel(ev), ev.id, "The answer used this part");
       else if (ev.type === "show") {
         note(lookupLabel(ev), ev.id, "The answer pointed here");
-        // Not over the person's own searching (results, an article from them) while the panel is open.
+        // Not over the person's own searching (shortcuts, results, an article from them) while the panel is open.
         if (!narrow() && !(readerMine && !els.reader.hidden)) openArticle(ev.id, "The answer pointed here");
       } else if (ev.type === "token") {
         answer += ev.text;
@@ -1116,7 +1116,7 @@ function hideReader() {
   if (lastFocus && document.contains(lastFocus)) lastFocus.focus();
 }
 
-// The panel shows the person's own searching (results, an article from them), not a chat source: an answer
+// The panel shows the person's own searching (shortcuts, results, an article from them), not a chat source: an answer
 // then doesn't replace it on its own.
 let readerMine = false;
 // The person's result list while they read an article from it: its elements (so their click handlers stay), where it
@@ -1148,6 +1148,8 @@ async function openArticle(id, how = "This matched the search", opener = null, f
   if (fromQuery === null || !keptResults) keepResults(fromQuery, id);  // from a result list: keep the list once
   readerMine = fromQuery !== null;
   readerNote();
+  $("reader-shortcuts").hidden = false;
+  readerTools();
   els.readerBody.innerHTML = `<p class="meta">Opening…</p>`;
   let doc;
   try {
@@ -1176,12 +1178,57 @@ async function openArticle(id, how = "This matched the search", opener = null, f
   if (opener) $("doc-title").focus({ preventScroll: true });
 }
 
+// Shortcuts for the emergencies where minutes count: each runs a saved search, never opens a saved article id, since
+// ids change from one library pack to the next. Each query was checked on the Essentials library to put a page for
+// people first (spec-SF-1 in the project's notes): "hypothermia" alone puts a veterinary sedative first.
+const SHORTCUTS = [
+  ["Bleeding", "hemorrhage bleeding"],
+  ["Not breathing (CPR)", "cpr"],
+  ["Choking", "choking"],
+  ["Burns", "burns"],
+  ["Carbon monoxide (fumes)", "carbon monoxide poisoning", "Fumes from a generator, heater or car"],
+  ["Cold (hypothermia)", "hypothermia treatment"],
+  ["Safe water", "boil water"],
+  ["Food after a power outage", "food safe after power outage"],
+];
+function showShortcuts() {
+  ++readerRequest;  // a search or article still loading must not replace them
+  keepResults(null);
+  readerNote();
+  $("reader-shortcuts").hidden = true;
+  readerTools();
+  els.readerBody.scrollTop = 0;
+  readerMine = true;
+  if (state && !state.library && !state.my_files?.ready) {
+    els.readerBody.innerHTML = `<p class="meta">No library yet, so there's nothing to search.
+      <button class="link" type="button" id="shortcuts-library">Get the library</button></p>`;
+    $("shortcuts-library").onclick = () => openLibrary();
+    return;
+  }
+  els.readerBody.innerHTML = `<h2>Find it fast</h2>
+    <p class="meta">Click one to search, or type your own words above.</p>
+    <div class="shortcuts">${SHORTCUTS.map(([label, query, hint]) => `<button type="button" class="chip"
+      data-query="${esc(query)}"${hint ? ` title="${esc(hint)}"` : ""}>${esc(label)}</button>`).join("")}</div>
+    <p class="meta">Searching the library uses little battery. Asking the AI uses much more.</p>`;
+  for (const b of els.readerBody.querySelectorAll(".shortcuts button")) {
+    b.onclick = () => { els.search.value = b.dataset.query; els.search.focus(); searchLibrary(b.dataset.query); };
+  }
+}
+// The panel opened with nothing in it shows the shortcuts.
+function openSearchPanel(opener) {
+  showReader(opener);
+  if (!els.readerBody.childElementCount || $("shortcuts-library")) showShortcuts();  // empty, or "No library yet"
+  els.search.focus();
+}
+
 async function searchLibrary(q) {
   const request = ++readerRequest;
   showReader(els.search);
   keepResults(null);
   readerNote();
   readerMine = true;
+  $("reader-shortcuts").hidden = false;
+  readerTools();
   els.readerBody.innerHTML = `<p class="meta">Searching…</p>`;
   let results = [];
   try { results = (await (await api(`/api/search?q=${encodeURIComponent(q)}`)).json()).results; } catch { /* below */ }
@@ -1229,8 +1276,13 @@ const lengthNote = () => {  // warns when a limit is off: a stuck model then run
 els.length.onchange = () => { remember("length", els.length.value); lengthNote(); };
 els.reasoning.onchange = () => { remember("reasoning", els.reasoning.value); lengthNote(); };
 lengthNote();
-els.searchForm.onsubmit = (e) => { e.preventDefault(); if (els.search.value.trim()) searchLibrary(els.search.value.trim()); };
-els.libraryBtn.onclick = () => { showReader(els.libraryBtn); els.search.focus(); };
+els.searchForm.onsubmit = (e) => {
+  e.preventDefault();
+  if (els.search.value.trim()) searchLibrary(els.search.value.trim());
+  else showShortcuts();
+};
+els.libraryBtn.onclick = () => openSearchPanel(els.libraryBtn);
+$("reader-shortcuts").onclick = () => { showShortcuts(); els.search.focus(); };
 $("close-reader").onclick = hideReader;
 $("reader-back").onclick = backToResults;
 els.reader.onkeydown = (e) => { if (e.key === "Escape") hideReader(); };
