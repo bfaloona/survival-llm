@@ -932,7 +932,7 @@ async function ask(text) {
       else if (ev.type === "read") note(lookupLabel(ev), ev.id, "The answer used this part");
       else if (ev.type === "show") {
         note(lookupLabel(ev), ev.id, "The answer pointed here");
-        // Not over the person's own searching (shortcuts, results, an article from them) while the panel is open.
+        // Not over the person's own searching (results, an article from them) while the panel is open.
         if (!narrow() && !(readerMine && !els.reader.hidden)) openArticle(ev.id, "The answer pointed here");
       } else if (ev.type === "token") {
         answer += ev.text;
@@ -1116,7 +1116,7 @@ function hideReader() {
   if (lastFocus && document.contains(lastFocus)) lastFocus.focus();
 }
 
-// The panel shows the person's own searching (shortcuts, results, an article from them), not a chat source: an answer
+// The panel shows the person's own searching (results, an article from them), not a chat source: an answer
 // then doesn't replace it on its own.
 let readerMine = false;
 // The person's result list while they read an article from it: its elements (so their click handlers stay), where it
@@ -1196,7 +1196,7 @@ function showShortcuts() {
   keepResults(null);
   readerNote();
   els.readerBody.scrollTop = 0;
-  readerMine = true;
+  readerMine = false;  // one click brings the shortcuts back, so an answer may open its source over them
   if (state && !state.library && !state.my_files?.ready) {
     els.readerBody.innerHTML = `<p class="meta">No library yet, so there's nothing to search.
       <button class="link" type="button" id="shortcuts-library">Get the library</button></p>`;
