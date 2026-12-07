@@ -1147,9 +1147,8 @@ async function openArticle(id, how = "This matched the search", opener = null, f
   showReader(opener);
   if (fromQuery === null || !keptResults) keepResults(fromQuery, id);  // from a result list: keep the list once
   readerMine = fromQuery !== null;
-  readerNote();
   $("reader-shortcuts").hidden = false;
-  readerTools();
+  readerNote();  // also shows or hides the toolbar row, so the button's flag is set first
   els.readerBody.innerHTML = `<p class="meta">Opening…</p>`;
   let doc;
   try {
@@ -1193,10 +1192,9 @@ const SHORTCUTS = [
 ];
 function showShortcuts() {
   ++readerRequest;  // a search or article still loading must not replace them
+  $("reader-shortcuts").hidden = true;
   keepResults(null);
   readerNote();
-  $("reader-shortcuts").hidden = true;
-  readerTools();
   els.readerBody.scrollTop = 0;
   readerMine = true;
   if (state && !state.library && !state.my_files?.ready) {
@@ -1214,21 +1212,21 @@ function showShortcuts() {
     b.onclick = () => { els.search.value = b.dataset.query; els.search.focus(); searchLibrary(b.dataset.query); };
   }
 }
-// The panel opened with nothing in it shows the shortcuts.
+// The panel opened with no search or article in it shows the shortcuts. The "Find it fast" button is hidden exactly
+// then; drawing them again picks up a library that arrived or went away since.
 function openSearchPanel(opener) {
   showReader(opener);
-  if (!els.readerBody.childElementCount || $("shortcuts-library")) showShortcuts();  // empty, or "No library yet"
+  if ($("reader-shortcuts").hidden) showShortcuts();
   els.search.focus();
 }
 
 async function searchLibrary(q) {
   const request = ++readerRequest;
   showReader(els.search);
+  $("reader-shortcuts").hidden = false;
   keepResults(null);
   readerNote();
   readerMine = true;
-  $("reader-shortcuts").hidden = false;
-  readerTools();
   els.readerBody.innerHTML = `<p class="meta">Searching…</p>`;
   let results = [];
   try { results = (await (await api(`/api/search?q=${encodeURIComponent(q)}`)).json()).results; } catch { /* below */ }
