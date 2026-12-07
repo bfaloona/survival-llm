@@ -36,7 +36,7 @@ PASSAGES = [FIRST, SECOND, THIRD]
 
 
 def build(db, data_for_file):
-    """Write the four passages into db (library schema); data_for_file stores the text and returns its file id."""
+    """Write the two articles into db (library schema); data_for_file stores the text and returns its file id."""
     text = (FIRST + "\n\n" + SECOND + "\n\n" + THIRD).encode()
     other = OTHER.encode()
     file_id = data_for_file(text + b"\n\n" + other)
@@ -98,7 +98,8 @@ check("a read can start in the middle of an article", got == (SECOND + "\n\n" + 
 
 budget = size1 + 2 + 600
 text, next_id = read(1, budget)
-tail = text[len(FIRST) + 2:].split(" [")[0]
+check("a cut passage ends with a mark the model can see", text.endswith(search.CUT_MARK), text[-40:])
+tail = text[len(FIRST) + 2:].removesuffix(search.CUT_MARK)
 check("the room left holds the start of the next passage, cut at a line end, and that passage stays next",
       text.startswith(FIRST + "\n\n") and "Step 1:" in tail and SECOND.startswith(tail) and SECOND[len(tail)] == "\n"
       and next_id == 2, (tail[-80:], next_id))
@@ -106,21 +107,22 @@ check("the room left holds the start of the next passage, cut at a line end, and
 over = [b for b in range(size1, size1 + size2 + 50, 7) if len(read(1, b)[0].encode()) > b]
 check("once the first passage fits, a read never goes over the limit", not over, over[:5])
 
-check("a cut passage ends with a mark the model can see", text.endswith(search.Library.CUT_MARK), text[-40:])
-got = read(1, size1 + 2 + search.Library.MIN_EXCERPT - 1)
+got = read(1, size1 + 2 + search.MIN_EXCERPT - 1)
 check("too little room adds nothing, and the next passage stays next", got == (FIRST, 2), got)
 
 raw = ("Boil water for one minute before you drink it. " * 8 + "\n\n## Storage\n\nKeep it covered.").encode()
-cut = search.Library._excerpt(raw, raw.index(b"## Storage") + len("## Storage") + 1)
+# Room that ends just past the heading, so the cut lands on it.
+cut = search._excerpt(raw, raw.index(b"## Storage") + len("## Storage") + 1)
 check("a cut start never ends on a heading", cut and not cut.rstrip().split("\n")[-1].startswith("#"), cut[-60:])
 
 raw = ("沸騰した水を一分間冷まし、清潔な容器に入れて保存してください。" * 20).encode()
-cut = search.Library._excerpt(raw, 500)
+cut = search._excerpt(raw, 500)
 check("a cut in Chinese or Japanese text keeps whole characters, within its room in bytes",
       cut and "�" not in cut and len(cut.encode()) <= 500, (cut[-20:], len(cut.encode())))
 
 # The person's own files: the same text in their index, reached through Combined with ids offset by ID_OFFSET.
-mine_db = sqlite3.connect(os.path.join(TMP, "mine.sqlite"))
+MINE = os.path.join(TMP, "mine.sqlite")
+mine_db = sqlite3.connect(MINE)
 mine_db.executescript(SCHEMA)
 
 
@@ -131,7 +133,7 @@ def to_blob(data):
 
 build(mine_db, to_blob)
 mine_db.close()
-both = Combined(lib, MyFiles(os.path.join(TMP, "mine.sqlite")))
+both = Combined(lib, MyFiles(MINE))
 doc = both.read(ID_OFFSET + 1, max_chars=budget)
 check("their files read the same, with next_id carrying the offset",
       doc and (doc["text"], doc["next_id"]) == (text, ID_OFFSET + 2), doc and doc["next_id"])

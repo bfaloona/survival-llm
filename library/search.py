@@ -152,15 +152,17 @@ class Library:
         return results
 
     def read(self, passage_id, max_chars=5000):
-        """Article text starting at a passage, about max_chars long."""
+        """Article text starting at a passage: whole passages while they fit in max_chars, then the start of the next one
+        in the room left. next_id is the first passage not given whole (None at the article's end). max_chars counts
+        UTF-8 bytes, and a first passage over the limit is still given whole."""
         row = self.db.execute(
             "SELECT p.doc_id, d.title, s.label, d.url, d.file_id, s.key FROM passages p JOIN docs d ON d.id = p.doc_id "
             "JOIN sources s ON s.id = d.source_id WHERE p.id=?", (passage_id,)).fetchone()
         if not row:
             return None
         doc_id, title, label, url, file_id, key = row
-        # Sizes count UTF-8 bytes, as the passages table does, so text that needs more bytes per character
-        # (Chinese, Japanese) gets fewer characters: closer to what it costs in the model's context.
+        # Bytes, as the passages table counts, so text that needs more bytes per character (Chinese, Japanese) gets
+        # fewer characters: closer to what it costs in the model's context.
         parts, size, next_id = [], 0, None
         for pid, offset, length in self.db.execute(
                 "SELECT id, offset, length FROM passages WHERE doc_id=? AND id>=? ORDER BY id", (doc_id, passage_id)):
@@ -168,37 +170,15 @@ class Library:
             remaining = max_chars - size - separator
             if parts and length > remaining:
                 # Use the room left for the start of this passage instead of dropping it altogether.
-                excerpt = self._excerpt(self._read_bytes(file_id, offset, length), remaining - len(self.CUT_MARK))
+                excerpt = _excerpt(self._read_bytes(file_id, offset, length), remaining - len(CUT_MARK))
                 if excerpt:
-                    parts.append(excerpt + self.CUT_MARK)
+                    parts.append(excerpt + CUT_MARK)
                 next_id = pid
                 break
             parts.append(self._read(file_id, offset, length))
             size += separator + length
         return {"title": title, "source": label, "url": url, "official": key in OFFICIAL_LABEL,
                 "text": "\n\n".join(parts), "next_id": next_id}
-
-    # A cut passage ends with CUT_MARK, so the model knows text is missing (a step without its "unless" can mislead).
-    # A cut start under MIN_EXCERPT bytes is left out: it is mostly a bare heading or half a sentence.
-    CUT_MARK = " [...]"
-    MIN_EXCERPT = 300
-
-    @classmethod
-    def _excerpt(cls, raw, room):
-        """The start of a passage in at most room bytes, cut at a line break (else a space), with no heading left
-        dangling at its end; "" when the room can't hold enough to be worth reading."""
-        if room < cls.MIN_EXCERPT:
-            return ""
-        cut = raw.rfind(b"\n", 0, room + 1)
-        if cut <= 0:
-            cut = raw.rfind(b" ", 0, room + 1)
-        if cut <= 0:
-            cut = room
-        lines = raw[:cut].decode("utf-8", "ignore").rstrip().split("\n")  # "ignore": a hard cut can split a character
-        while lines and (not lines[-1].strip() or lines[-1].lstrip().startswith("#")):
-            lines.pop()
-        text = "\n".join(lines).rstrip()
-        return text if len(text.encode()) >= cls.MIN_EXCERPT else ""
 
     def document(self, passage_id):
         """The whole article holding a passage, split into passages so a viewer can mark the cited one."""
@@ -234,6 +214,29 @@ class Library:
 def query_words(query):
     """The words of a query worth searching for."""
     return [w for w in re.findall(r"[\w']+", query.lower()) if w not in STOPWORDS and len(w) > 1][:12]
+
+
+# A cut passage ends with CUT_MARK, so the model knows text is missing (a step without its "unless" can mislead).
+# A cut start under MIN_EXCERPT bytes is left out: it is mostly a bare heading or half a sentence.
+CUT_MARK = " [...]"
+MIN_EXCERPT = 300
+
+
+def _excerpt(raw, room):
+    """The start of a passage in at most room bytes, cut at a line break (else a space), with no heading left
+    dangling at its end; "" when the room can't hold enough to be worth reading."""
+    if room < MIN_EXCERPT:
+        return ""
+    cut = raw.rfind(b"\n", 0, room + 1)
+    if cut <= 0:
+        cut = raw.rfind(b" ", 0, room + 1)
+    if cut <= 0:
+        cut = room
+    lines = raw[:cut].decode("utf-8", "ignore").split("\n")  # "ignore": a hard cut can split a character
+    while lines and (not lines[-1].strip() or lines[-1].lstrip().startswith("#")):
+        lines.pop()
+    text = "\n".join(lines).rstrip()
+    return text if len(text.encode()) >= MIN_EXCERPT else ""
 
 
 def _snippet(text, words, width=360):
