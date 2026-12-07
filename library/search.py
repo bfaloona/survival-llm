@@ -152,8 +152,8 @@ class Library:
         return results
 
     def read(self, passage_id, max_chars=5000):
-        """Article text starting at a passage: whole passages while they fit in max_chars, then the start of the next one
-        in the room left. next_id is the first passage not given whole (None at the article's end). max_chars counts
+        """Article text starting at a passage: whole passages while they fit in max_chars, then the start of the next
+        one in the room left. next_id is the first passage not given whole (None at the article's end). max_chars counts
         UTF-8 bytes, and a first passage over the limit is still given whole."""
         row = self.db.execute(
             "SELECT p.doc_id, d.title, s.label, d.url, d.file_id, s.key FROM passages p JOIN docs d ON d.id = p.doc_id "
@@ -223,20 +223,23 @@ MIN_EXCERPT = 300
 
 
 def _excerpt(raw, room):
-    """The start of a passage in at most room bytes, cut at a line break (else a space), with no heading left
-    dangling at its end; "" when the room can't hold enough to be worth reading."""
+    """The start of a passage in at most room bytes, cut at a line break (else a space, else anywhere), with no
+    heading left dangling at its end; "" when the room can't hold enough to be worth reading."""
     if room < MIN_EXCERPT:
         return ""
-    cut = raw.rfind(b"\n", 0, room + 1)
-    if cut <= 0:
-        cut = raw.rfind(b" ", 0, room + 1)
-    if cut <= 0:
-        cut = room
-    lines = raw[:cut].decode("utf-8", "ignore").split("\n")  # "ignore": a hard cut can split a character
-    while lines and (not lines[-1].strip() or lines[-1].lstrip().startswith("#")):
-        lines.pop()
-    text = "\n".join(lines).rstrip()
-    return text if len(text.encode()) >= MIN_EXCERPT else ""
+    # A cut is looked for only past MIN_EXCERPT: the last line break is often the one right under the passage's
+    # heading, and a cut there would leave nothing and waste the room.
+    for sep in (b"\n", b" ", None):
+        cut = raw.rfind(sep, MIN_EXCERPT, room + 1) if sep else room
+        if cut < 0:
+            continue
+        lines = raw[:cut].decode("utf-8", "ignore").split("\n")  # "ignore": a cut anywhere can split a character
+        while lines and (not lines[-1].strip() or lines[-1].lstrip().startswith("#")):
+            lines.pop()
+        text = "\n".join(lines).rstrip()
+        if len(text.encode()) >= MIN_EXCERPT:
+            return text
+    return ""
 
 
 def _snippet(text, words, width=360):

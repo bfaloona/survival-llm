@@ -104,7 +104,18 @@ check("the room left holds the start of the next passage, cut at a line end, and
       text.startswith(FIRST + "\n\n") and "Step 1:" in tail and SECOND.startswith(tail) and SECOND[len(tail)] == "\n"
       and next_id == 2, (tail[-80:], next_id))
 
-over = [b for b in range(size1, size1 + size2 + 50, 7) if len(read(1, b)[0].encode()) > b]
+# THIRD is a heading and one long paragraph, the commonest shape: its only line breaks are under the heading.
+text3, next_id = read(2, size2 + 2 + 600)
+tail = text3[len(SECOND) + 2:].removesuffix(search.CUT_MARK)
+check("a passage with no line break in the room is cut at a space, not left out",
+      text3.endswith(search.CUT_MARK) and len(tail) > 500 and THIRD.startswith(tail) and THIRD[len(tail)] == " ",
+      text3[len(SECOND):][-80:])
+check("a cut in the article's last passage still names it as next", next_id == 3, next_id)
+got = read(3, 100_000)
+check("reading on from a cut passage gives it whole, then nothing to continue", got == (THIRD, None), got)
+
+spans = ((1, size1, size1 + size2 + 50), (2, size2, size2 + len(THIRD.encode()) + 50))
+over = [(start, b) for start, low, high in spans for b in range(low, high, 7) if len(read(start, b)[0].encode()) > b]
 check("once the first passage fits, a read never goes over the limit", not over, over[:5])
 
 got = read(1, size1 + 2 + search.MIN_EXCERPT - 1)
@@ -119,6 +130,8 @@ raw = ("沸騰した水を一分間冷まし、清潔な容器に入れて保存
 cut = search._excerpt(raw, 500)
 check("a cut in Chinese or Japanese text keeps whole characters, within its room in bytes",
       cut and "�" not in cut and len(cut.encode()) <= 500, (cut[-20:], len(cut.encode())))
+cut = search._excerpt(b"Step 1 " + raw, 500)
+check("an early space does not stop a cut in text with no later spaces", len(cut.encode()) > 400, len(cut.encode()))
 
 # The person's own files: the same text in their index, reached through Combined with ids offset by ID_OFFSET.
 MINE = os.path.join(TMP, "mine.sqlite")
