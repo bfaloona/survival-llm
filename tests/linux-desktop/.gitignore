@@ -1,0 +1,2 @@
+# A place for settings that fit one computer only. Docker Compose reads it when it is there.
+compose.override.yaml

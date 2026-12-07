@@ -1,0 +1,192 @@
+#!/bin/bash
+# Run one copy of Survival LLM on the Linux test desktop.
+#   try-linux .                  the git checkout you are in, with your uncommitted changes (host computer only)
+#   try-linux --pr N             pull request N of the upstream project
+#   try-linux OWNER/REPO BRANCH  a branch of any GitHub copy of the project
+# After the target: gtk, qt or browser picks the window kind (without one, the code under test picks), and
+# --fresh erases the target's settings folder first, to see first-run setup. That folder also holds a library
+# the app downloaded and the target's "Your files" folder, so --fresh erases those too.
+# Each target gets its own checkout and settings folder, so one target's setup and memory notes never show up in
+# another's, and its own Python environment for each window kind.
+# The script works in a terminal on the host computer (tests/linux-desktop/try-linux) and in the desktop's own
+# terminal (try-linux). On the host it sends the work to the desktop.
+set -euo pipefail
+
+usage() { awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"; exit 2; }
+[ $# -ge 1 ] || usage
+
+# Code under test runs only in the desktop, which the image marks with this file. Without the mark this is the
+# host computer, where the script must never install or run that code.
+if [ ! -f /etc/linux-test-desktop ]; then
+  here="$(cd "$(dirname "$0")" && pwd)"
+  [ -f "$here/compose.yaml" ] || { echo "No compose.yaml next to $0: cannot find the desktop." >&2; exit 1; }
+  export MSYS_NO_PATHCONV=1  # Git Bash on Windows would rewrite /config below into a Windows path
+  # With that rewrite off, Git Bash also leaves this folder as /c/Users/..., which Docker for Windows cannot
+  # find. cygpath is Git Bash's own tool; a Mac has none.
+  if command -v cygpath >/dev/null 2>&1; then
+    here="$(cygpath -m "$here")"
+  fi
+  # The desktop's own user, home folder and screen, so the window opens where the browser tab shows it.
+  desktop=(docker compose --project-directory "$here" exec -T -u abc -w /config -e HOME=/config -e DISPLAY=:1
+           -e XAUTHORITY=/config/.XDG/Xauthority -e TRY_LINUX_FROM_HOST=1)
+  if [ "$1" != . ]; then
+    exec "${desktop[@]}" desktop try-linux "$@"
+  fi
+  shift
+  repo="$(git rev-parse --show-toplevel)"
+  branch="$(git -C "$repo" branch --show-current)"
+  # "git stash create" makes a commit of the tracked files as they are now, uncommitted changes included, and
+  # prints nothing when there are none. It changes no file, branch or stash list; the commit stays in the
+  # repo's storage, unnamed, until git cleans up.
+  copy="$(git -C "$repo" stash create)"
+  label="local ${branch:-no branch} @ $(git -C "$repo" rev-parse --short HEAD)"
+  [ -z "$copy" ] || label="$label + uncommitted changes"
+  git -C "$repo" cat-file -e "${copy:-HEAD}:app/server.py" 2>/dev/null || { echo "$repo is not a checkout of Survival LLM." >&2; exit 1; }
+  # Only files git tracks go to the desktop: git archive leaves out what git ignores (notes, drafts, keys)
+  # and the .git folder.
+  git -C "$repo" archive --format=tar "${copy:-HEAD}" |
+    "${desktop[@]}" -e TRY_LINUX_BRANCH="${branch:-no-branch}" -e TRY_LINUX_LABEL="$label" desktop try-linux . "$@"
+  exit
+fi
+
+# GitHub keeps a pull request's commits in the project it was opened on, so --pr still works after the
+# author deletes the fork the pull request came from.
+UPSTREAM=anonnerdfrenzy/survival-llm
+# A folder name from any text: everything but letters, digits, "_", "." and "-" becomes "-".
+slug() { printf '%s' "$1" | tr -c 'A-Za-z0-9_.-' '-'; }
+# What "try-linux ." ran last, for a rerun from the desktop's terminal.
+LAST="$HOME/checkouts/last-local"
+
+URL="" REF="" SENT=""
+case "$1" in
+  .)
+    if [ -n "${TRY_LINUX_BRANCH:-}" ]; then
+      # From the host: the tracked files come in on standard input. One folder per host branch.
+      NAME="local-$(slug "$TRY_LINUX_BRANCH")"
+      LABEL="${TRY_LINUX_LABEL:-local}" SENT=1
+    elif [ -f "$LAST" ]; then
+      { read -r NAME; read -r LABEL; } < "$LAST"
+      LABEL="$LABEL (as sent earlier)"
+    else
+      echo "The desktop holds no copy of your checkout yet. On the host computer, in the checkout, run: tests/linux-desktop/try-linux ." >&2
+      exit 2
+    fi
+    [[ "$NAME" =~ ^local-[A-Za-z0-9_.-]+$ ]] || { echo "Folder name looks wrong: $NAME" >&2; exit 2; }
+    shift ;;
+  --pr)
+    [[ "${2:-}" =~ ^[0-9]+$ ]] || usage
+    URL="https://github.com/$UPSTREAM.git" REF="refs/pull/$2/head"
+    NAME="pr-$2" LABEL="PR $2"; shift 2 ;;
+  */*)
+    [ $# -ge 2 ] || usage
+    [[ "$1" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || { echo "OWNER/REPO looks wrong: $1" >&2; exit 2; }
+    [[ "$2" != -* ]] || { echo "BRANCH looks wrong: $2" >&2; exit 2; }
+    URL="https://github.com/$1.git" REF="$2"
+    NAME="$(slug "$1-$2")" LABEL="$1 $2"; shift 2 ;;
+  *) usage ;;
+esac
+MODE="" FRESH=""
+for arg in "$@"; do
+  case "$arg" in
+    gtk|qt|browser) MODE="$arg" ;;
+    --fresh) FRESH=1 ;;
+    *) usage ;;
+  esac
+done
+
+# One run at a time: the app of the last run still holds the app's port, and its folder may be erased below.
+# A run started from the host keeps going in the desktop after the host's terminal lets go of it.
+running="$HOME/checkouts/[^/]*/app/server[.]py"
+if pkill -f "$running"; then
+  echo "Closed the app from the run before."
+  # Wait until it is gone. An app that is still closing holds the port, and the new run would then open a
+  # window on the old app. After five seconds, stop it the hard way.
+  for _ in $(seq 25); do
+    pgrep -f "$running" >/dev/null || break
+    sleep 0.2
+  done
+  if pkill -KILL -f "$running"; then
+    sleep 1
+  fi
+fi
+
+DIR="$HOME/checkouts/$NAME"
+SETTINGS="$HOME/settings/$NAME"
+# Outside the checkout, so the checkout holds only the code under test. One for each window kind, so the Qt
+# packages of a qt run are not there when the code picks the window kind for itself.
+VENV="$HOME/venvs/$NAME-${MODE:-auto}"
+if [ -n "$URL" ]; then
+  [ -d "$DIR/.git" ] || git init -q "$DIR"
+  # A fetch by address takes a pull request ref as well as a branch name, which "git clone --branch" does not.
+  git -C "$DIR" fetch --depth 1 "$URL" "$REF"
+  git -C "$DIR" checkout -q --detach FETCH_HEAD
+  commit="$(git -C "$DIR" log -1 --format='%h %s')"
+  LABEL="$LABEL @ ${commit%% *}"
+  echo "Testing $LABEL: ${commit#* }"
+else
+  if [ -n "$SENT" ]; then
+    # Erase the last copy first, so a file deleted on the host is gone here too.
+    rm -rf "$DIR"
+    mkdir -p "$DIR"
+    tar -x -C "$DIR"
+    printf '%s\n%s\n' "$NAME" "$LABEL" > "$LAST"
+  fi
+  [ -f "$DIR/app/server.py" ] || { echo "$DIR holds no copy of the app. Run try-linux . on the host computer again." >&2; exit 2; }
+  echo "Testing $LABEL"
+fi
+
+# --system-site-packages lets the GTK window find PyGObject from Ubuntu, which pip cannot build without a compiler.
+if [ ! -x "$VENV/bin/python" ]; then
+  python3 -m venv --system-site-packages "$VENV"
+fi
+# The same packages the code's own Mac and Windows builds pin, read from its packaging/build.sh when it has them.
+# The first pin of each package: build.sh can name a package twice, and pip refuses two versions of one.
+pins=$(grep -hoE '"(pywebview|pypdf|truststore)==[0-9.]+"' "$DIR/packaging/build.sh" 2>/dev/null | tr -d '"' | awk -F== '!seen[$1]++' || true)
+if [ -n "$pins" ]; then
+  echo "Packages: the versions the code's packaging/build.sh pins"
+else
+  pins="pywebview pypdf truststore"
+  echo "Packages: the latest versions (the code's packaging/build.sh pins none)"
+fi
+if [ "$MODE" = qt ]; then
+  # Pinned, as packaging/build.sh pins its packages: the Qt window then stays the same from one run to the next.
+  pins="$pins PyQt6==6.12.1 PyQt6-Qt6==6.12.1 PyQt6-sip==13.13.1 PyQt6-WebEngine==6.140.1 PyQt6-WebEngine-Qt6==6.140.0 qtpy==2.4.3"
+fi
+# shellcheck disable=SC2086  # one package per word
+"$VENV/bin/pip" install -q --disable-pip-version-check $pins
+
+[ -z "$FRESH" ] || rm -rf "$SETTINGS"
+mkdir -p "$SETTINGS"
+export SURVIVAL_LLM_APP_DIR="$SETTINGS"
+# Without this every target would share one "Your files" folder in the desktop's home folder.
+export SURVIVAL_LLM_FILES="$SETTINGS/files"
+mkdir -p "$SURVIVAL_LLM_FILES"
+# Marks a dev copy: the label shows on screen, and a dev copy does not replace itself with a published update.
+# Code from before the app had this mark does not read it.
+export SURVIVAL_LLM_DEV="$LABEL"
+# Use the host's library only when one is mounted; otherwise the app's own setup picks or downloads one.
+if [ -f /library/index.sqlite ]; then
+  export SURVIVAL_LLM_LIBRARY=/library
+fi
+args=()
+case "$MODE" in
+  gtk|qt) export PYWEBVIEW_GUI="$MODE" ;;
+  browser) args+=(--browser) ;;
+esac
+
+echo "Settings folder: $SETTINGS"
+echo "AI engine: ${OLLAMA_HOST:-not set, so the app uses its default}    Library: ${SURVIVAL_LLM_LIBRARY:-chosen in the app}"
+if [ -n "${TRY_LINUX_FROM_HOST:-}" ]; then
+  # The app prints its own 127.0.0.1 address next, which opens only inside the desktop; people on the host
+  # took it for the link to use.
+  echo
+  echo "==> See the window at https://localhost:3001 (the app's address below opens only inside the desktop)"
+  echo
+fi
+# The app's window opens behind the windows already open, so a working run looked like a failure. This waits
+# for the window and brings it to the front, then gives up after a minute.
+(timeout 60 xdotool search --sync --onlyvisible --name "Survival LLM" windowactivate >/dev/null 2>&1 &)
+cd "$DIR"
+# The full path: the app moves to the home folder as it starts, and pywebview then looks for the app's folder
+# from the path the app was started with.
+exec "$VENV/bin/python" "$DIR/app/server.py" "${args[@]}"

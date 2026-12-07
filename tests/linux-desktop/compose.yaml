@@ -1,0 +1,39 @@
+# Start:  docker compose --project-directory tests/linux-desktop up -d --build
+# Open:   https://localhost:3001 (accept the self-signed certificate)
+# Stop:   docker compose --project-directory tests/linux-desktop down      (add -v to erase the desktop's home folder)
+services:
+  desktop:
+    build: .
+    image: survival-llm-linux-test
+    shm_size: 1gb  # Webtop asks for this: browsers and Qt's web view can crash with Docker's default 64 MB
+    ports:
+      - "127.0.0.1:3001:3001"  # this computer only: the desktop has no password
+    environment:
+      PUID: "1000"
+      PGID: "1000"
+      TZ: ${TZ:-Etc/UTC}
+      # Draw the desktop at the browser's size, not at a Retina screen's full pixel count. At full count the
+      # window borders and buttons are a pixel or two wide, and the app's window comes out taller than the screen.
+      SELKIES_USE_CSS_SCALING: "true"
+      # The AI engine on the host computer answers. Inside a container the engine would run on the processor
+      # only (no graphics card), which is too slow to judge an answer by.
+      OLLAMA_HOST: host.docker.internal:11434
+      # A container has no graphics card to draw with, so the web views draw in software.
+      WEBKIT_DISABLE_DMABUF_RENDERER: "1"
+      WEBKIT_DISABLE_COMPOSITING_MODE: "1"
+      QTWEBENGINE_CHROMIUM_FLAGS: --disable-gpu
+      QTWEBENGINE_DISABLE_SANDBOX: "1"
+    extra_hosts:
+      # Docker Desktop (Mac, Windows) has this name already, and passes it on to an engine that listens on the
+      # host's own address (127.0.0.1). This line gives Docker on a Linux host the name too, but there it does
+      # not reach an engine on 127.0.0.1, so this setup supports Mac and Windows hosts only.
+      - host.docker.internal:host-gateway
+    volumes:
+      - home:/config
+      # A built library, read-only so the code under test cannot change it. Set LINUX_TEST_LIBRARY to its folder
+      # on the host. Unset, the desktop gets an empty folder and try-linux leaves the library to the app's setup.
+      - ${LINUX_TEST_LIBRARY:-library}:/library:ro
+
+volumes:
+  home:
+  library:
