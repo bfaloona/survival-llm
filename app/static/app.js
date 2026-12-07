@@ -1179,7 +1179,7 @@ async function openArticle(id, how = "This matched the search", opener = null, f
 
 // Shortcuts for the emergencies where minutes count: each runs a saved search, never opens a saved article id, since
 // ids change from one library pack to the next. Each query was checked on the Essentials library to put a page for
-// people first (spec-SF-1 in the project's notes): "hypothermia" alone puts a veterinary sedative first.
+// people first: "hypothermia" alone puts a veterinary sedative first.
 const SHORTCUTS = [
   ["Bleeding", "hemorrhage bleeding"],
   ["Not breathing (CPR)", "cpr"],
