@@ -59,7 +59,7 @@ Push only when the tree changed and something needs it: a CI run, or a person wh
 
 1. Run `git push --force-with-lease origin fork-integration`.
 2. Run `fork/rebuild-integration.sh --tag-message > MSGFILE`, then `git tag -a fork-integration-YYYYmonDD -F MSGFILE fork-integration`, then `git push origin` with the tag name. Keep the newest three tags.
-3. Run `fork/rebuild-integration.sh --pr-body > BODYFILE`, then `gh pr edit -R bfaloona/survival-llm --body-file BODYFILE` with the standing draft pull request's number.
+3. Run `fork/rebuild-integration.sh --pr-body > BODYFILE`, then `gh api -X PATCH repos/bfaloona/survival-llm/pulls/NUMBER -F body=@BODYFILE` with the standing draft pull request's number (`gh pr edit` fails on this repo with a Projects (classic) error).
 4. Watch the test run on that pull request.
 
 To follow the branch after a force-push, run `git fetch`, then `git reset --hard origin/fork-integration`, or check out a tag.
