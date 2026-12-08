@@ -7,7 +7,7 @@
  "mac": {
   "url": "https://github.com/anonnerdfrenzy/survival-llm/releases/download/v0.4.1/Survival-LLM-mac.zip",
   "bytes": 212834009,
-  "sha256": "b1a602f3e46fd15d26122a7d5608d24fc34081c385ab901d0e01a3f5306098bc"
+  "sha256": "b1a602f3e46fd15d26122a7d5608d24fc34081c385ab901d0e01a3f5306098b"
  },
  "windows": {
   "url": "https://github.com/anonnerdfrenzy/survival-llm/releases/download/v0.4.1/Survival-LLM-windows.zip",
