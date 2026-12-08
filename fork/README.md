@@ -49,7 +49,6 @@ The rebuild needs the `upstream` remote (`https://github.com/anonnerdfrenzy/surv
 2. If `upstream/main` moved: fast-forward `main`, then merge `upstream/main` into `fork-main`.
 3. If an upstream PR merged, delete its row from `integration-manifest.tsv`. If one closed without a merge, decide whether to drop it. A patch row stays until the pull requests it joins carry the fix; then delete it. Commit the change to `fork-main`: the script reads the manifest and patches from the `fork-main` branch, not from the working copy.
 4. Run `PYTHON=python3.12 fork/rebuild-integration.sh WORKTREE`, where WORKTREE is a clean worktree that the script leaves detached. It merges each row, applies the patches, runs the tests, and moves the local `fork-integration`. It never pushes.
-5. If the manifest changed, run `fork/rebuild-integration.sh --readme .github/README.md` on `fork-main` and commit the result.
 
 A conflict the script has not seen stops it. Fix the files, run `git commit` in WORKTREE, then run the script again: rerere records the fix and replays it on later rebuilds. Set `git config gc.rerereResolved 365` so a fix that goes unused for a while is kept.
 

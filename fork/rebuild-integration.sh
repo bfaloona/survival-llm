@@ -5,7 +5,6 @@
 # Usage:
 #   rebuild-integration.sh WORKTREE        rebuild in WORKTREE (a clean worktree, left detached)
 #   rebuild-integration.sh --check         report what changed since the last build
-#   rebuild-integration.sh --readme FILE   rewrite the PR table in FILE (.github/README.md)
 #   rebuild-integration.sh --pr-body       print the draft pull request's description
 #   rebuild-integration.sh --tag-message   print the message for a build tag
 #
@@ -14,8 +13,6 @@
 UPSTREAM_REPO=anonnerdfrenzy/survival-llm
 BASE=fork-main
 TARGET=fork-integration
-START='<!-- fork-integration-list:start -->'
-END='<!-- fork-integration-list:end -->'
 
 typeset -a rows
 
@@ -63,7 +60,7 @@ table() {
 }
 
 mode=${1:-}
-case $mode in --check|--readme|--pr-body|--tag-message) load_rows ;; esac
+case $mode in --check|--pr-body|--tag-message) load_rows ;; esac
 case $mode in
   --check)
     git fetch -q upstream main || die "fetch failed"
@@ -85,19 +82,6 @@ case $mode in
       fi
     done
     exit 0 ;;
-  --readme)
-    file=${2:-}; [[ -f $file ]] || die "no such file: $file"
-    grep -qF -- "$START" "$file" && grep -qF -- "$END" "$file" || die "markers missing in $file"
-    body=$(table) || die "could not read the PR titles"
-    # macOS awk refuses a newline in -v, so the table goes in through the environment.
-    BODY=$body awk -v s="$START" -v e="$END" '
-      { line = $0; sub(/[ \t\r]+$/, "", line) }
-      line == s && !seen { print s; print ""; print ENVIRON["BODY"]; print ""; skip = 1; seen = 1; next }
-      line == e && skip { skip = 0; done = 1 }
-      !skip
-      END { exit !done }' "$file" > "$file.tmp" && mv "$file.tmp" "$file" \
-      || { rm -f "$file.tmp"; die "the start marker must come before the end marker in $file" }
-    exit 0 ;;
   --pr-body)
     print "The open upstream pull requests merged together on $BASE. Rebuilt and force-pushed; each push runs the tests here."
     print "\nCI run only. Do not merge.\n"
@@ -109,7 +93,7 @@ case $mode in
     table
     exit 0 ;;
   -*|'')
-    sed -n '4,11p' "$0"; exit 1 ;;
+    sed -n '4,10p' "$0"; exit 1 ;;
 esac
 
 W=$mode
