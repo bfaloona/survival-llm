@@ -1,0 +1,30 @@
+From e77b5b1e0921fb643b54ac7d44f0419884de091d Mon Sep 17 00:00:00 2001
+From: Brandon Faloona <brandon@faloona.net>
+Date: Mon, 7 Dec 2026 17:42:12 -0800
+Subject: [PATCH] fix(integration): hide the save buttons when Back restores
+ the results
+
+PR 39's Back to results did not know about PR 40's save buttons, so Save
+article and Save selected passage stayed on the result list after Back.
+Belongs in whichever of PR 39 and PR 40 merges second.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ app/static/app.js | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/app/static/app.js b/app/static/app.js
+index 1f8942e..2d44204 100644
+--- a/app/static/app.js
++++ b/app/static/app.js
+@@ -1416,6 +1416,7 @@ function backToResults() {
+   if (!keptResults) return;
+   const { nodes, scroll, id } = keptResults;
+   ++readerRequest;  // an article still loading must not replace the list
++  setOpenDoc(null);  // the save buttons are for an article, not the result list
+   readerNote();
+   els.readerBody.replaceChildren(...nodes);
+   els.readerBody.scrollTop = scroll;
+-- 
+2.48.1
+

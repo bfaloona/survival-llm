@@ -1,0 +1,7 @@
+type	item	reason
+pr	33	A search with a topic came back empty
+pr	35	Multiplication signs read as italics
+pr	38	Accessibility Level A fixes
+pr	39	Reader: Back to results
+pr	40	Reader: Save and Copy
+patch	back-hides-save.patch	Needs upstream PR 39 and PR 40 together. Remove it when the second of them carries the fix
