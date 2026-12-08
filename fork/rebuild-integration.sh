@@ -45,17 +45,17 @@ pr_field() {
 
 fetch_pr() { git fetch -q upstream "+pull/$1/head:refs/remotes/upstream-pr/$1" }
 
-# The list says "upstream PR 33" in plain text. A link or "#33" from the fork
+# The list says "PR 33" in plain text. A link or "#33" from the fork
 # would add a "referenced" entry on the upstream PR each time the text changes.
 table() {
-  print '| Change | What it does |'
+  print '| Pull request | What it does |'
   print '|---|---|'
   local row kind item reason title
   for row in $rows; do
     IFS=$'\t' read -r kind item reason <<< "$row"
     if [[ $kind == pr ]]; then
       title=$(pr_field $item title) || return 1
-      print -r -- "| upstream PR $item | ${title//|/\\|} |"
+      print -r -- "| PR $item | ${title//|/\\|} |"
     else
       print -r -- "| fork patch \`$item\` | $reason |"
     fi
