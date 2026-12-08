@@ -45,5 +45,6 @@ p = os.path.join(d, "k.txt"); open(p, "wb").write(HEADER.encode() + "Lives in K\
 open(p, "wb").write((HEADER + "José\n").encode("utf-16")); check("utf16", Memory(p, p + ".json").notes() == ["José"])
 m = fresh([f"Note {i}: " + "x" * 280 for i in range(21)], "l"); ev = run(m, '{"remember": ["Has a generator."]}'); check("full", ev == [("full", "Has a generator.")], ev)
 m.set_ai_writes(False); check("off", list(m.apply(core.memory_plan('{"remember": ["Has a cat."]}'))) == [])
+check("ci proof: a check that always fails", False)
 print(f"{sum(checks)}/{len(checks)} storage checks passed")
 sys.exit(0 if all(checks) else 1)
