@@ -1572,3 +1572,5 @@ $("quit").onclick = async (e) => {
 };
 loadStatus();
 els.input.focus();
+
+function broken( {
