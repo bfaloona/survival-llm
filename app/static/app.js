@@ -1416,6 +1416,7 @@ function backToResults() {
   if (!keptResults) return;
   const { nodes, scroll, id } = keptResults;
   ++readerRequest;  // an article still loading must not replace the list
+  setOpenDoc(null);  // the save buttons are for an article, not the result list
   readerNote();
   els.readerBody.replaceChildren(...nodes);
   els.readerBody.scrollTop = scroll;
