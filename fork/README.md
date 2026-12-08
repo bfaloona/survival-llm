@@ -27,13 +27,17 @@ The root `README.md` and `docs/` are never changed here. Installed copies of the
 ```sh
 #!/bin/sh
 # Blocks fork-only files on branches meant for upstream pull requests.
-root=$(git rev-parse --show-toplevel)
+# The pushed-to branch name decides, so "fork-main:fix/x" is checked too.
+script=$(git show fork-main:fork/check-pr-branch.sh) || {
+  echo "pre-push: no local fork-main to read the guard from; run git fetch origin fork-main:fork-main" >&2
+  exit 1
+}
 while read -r local_ref local_sha remote_ref remote_sha; do
-  case $local_ref in
-    refs/heads/fork-main|refs/heads/fork-integration|refs/tags/*|'(delete)') continue ;;
+  case $remote_ref in
+    refs/heads/fork-main|refs/heads/fork-integration|refs/tags/*) continue ;;
   esac
   [ "$local_sha" = 0000000000000000000000000000000000000000 ] && continue
-  git show fork-main:fork/check-pr-branch.sh | zsh -s -- "$local_sha" "${local_ref#refs/heads/}" || exit 1
+  printf '%s\n' "$script" | zsh -s -- "$local_sha" "${remote_ref#refs/heads/}" || exit 1
 done
 ```
 
@@ -43,7 +47,7 @@ The rebuild needs the `upstream` remote (`https://github.com/anonnerdfrenzy/surv
 
 1. Run `fork/rebuild-integration.sh --check` at the start of a work session, or weekly.
 2. If `upstream/main` moved: fast-forward `main`, then merge `upstream/main` into `fork-main`.
-3. If an upstream PR merged, delete its row from `integration-manifest.tsv`. If one closed without a merge, decide whether to drop it.
+3. If an upstream PR merged, delete its row from `integration-manifest.tsv`. If one closed without a merge, decide whether to drop it. Commit the change to `fork-main`: the script reads the manifest and patches from the `fork-main` branch, not from the working copy.
 4. Run `PYTHON=python3.12 fork/rebuild-integration.sh WORKTREE`, where WORKTREE is a clean worktree that the script leaves detached. It merges each row, applies the patches, runs the tests, and moves the local `fork-integration`. It never pushes.
 5. If the manifest changed, run `fork/rebuild-integration.sh --readme .github/README.md` on `fork-main` and commit the result.
 

@@ -12,7 +12,7 @@ The fork holds pull requests in progress for the original project.
 
 ## In `fork-integration`
 
-The [original's pull request list](https://github.com/anonnerdfrenzy/survival-llm/pulls) has each of these.
+Each upstream PR below is open in the [original's pull request list](https://github.com/anonnerdfrenzy/survival-llm/pulls).
 
 <!-- fork-integration-list:start -->
 
@@ -27,6 +27,6 @@ The [original's pull request list](https://github.com/anonnerdfrenzy/survival-ll
 
 <!-- fork-integration-list:end -->
 
-The original's maintainer decides what goes into the app. The fork patch joins two of the pull requests; it is not a change of its own. Please report problems with the app on the original project.
+The original's maintainer decides what goes into the app. The fork patch only makes two of the pull requests work together. Please report problems with the app on the original project.
 
 The app's own README: [README.md](../README.md). How this fork is kept: [fork/README.md](../fork/README.md).
