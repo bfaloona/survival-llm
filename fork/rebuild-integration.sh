@@ -30,13 +30,13 @@ fetch_pr() { git fetch -q upstream "+pull/$1/head:refs/remotes/upstream-pr/$1" }
 # The list says "upstream PR 33" in plain text. A link or "#33" from the fork
 # would add a "referenced" entry on the upstream PR each time the text changes.
 table() {
-  print '| Upstream PR | Title | Why it is here |'
-  print '|---|---|---|'
+  print '| Change | What it does |'
+  print '|---|---|'
   manifest | while IFS=$'\t' read -r kind item reason; do
     if [[ $kind == pr ]]; then
-      print -- "| upstream PR $item | $(pr_field $item title) | $reason |"
+      print -- "| upstream PR $item | $(pr_field $item title) |"
     else
-      print -- "| fork patch \`$item\` | | $reason |"
+      print -- "| fork patch \`$item\` | $reason |"
     fi
   done
 }
@@ -63,8 +63,9 @@ case $mode in
     file=${2:-}; [[ -f $file ]] || die "no such file: $file"
     grep -qF -- "$START" "$file" && grep -qF -- "$END" "$file" || die "markers missing in $file"
     body=$(table) || die "could not read the PR titles"
-    awk -v s="$START" -v e="$END" -v body="$body" '
-      $0 == s { print; print ""; print body; print ""; skip = 1; next }
+    # macOS awk refuses a newline in -v, so the table goes in through the environment.
+    BODY=$body awk -v s="$START" -v e="$END" '
+      $0 == s { print; print ""; print ENVIRON["BODY"]; print ""; skip = 1; next }
       $0 == e { skip = 0 }
       !skip' "$file" > "$file.tmp" && mv "$file.tmp" "$file"
     exit 0 ;;
