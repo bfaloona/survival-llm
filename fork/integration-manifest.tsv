@@ -4,4 +4,5 @@ pr	35	Multiplication signs read as italics
 pr	38	Accessibility Level A fixes
 pr	39	Reader: Back to results
 pr	40	Reader: Save and Copy
+pr	25	Reads source code and configuration files as text
 patch	back-hides-save.patch	Makes PR 39 and PR 40 work together: hides the Save buttons when Back returns to the results
