@@ -27,3 +27,5 @@ for key, name in (("mac", "Survival-LLM-mac.zip"), ("windows", "Survival-LLM-win
 with open(os.path.join(REPO, "docs", "update.json"), "w") as f:
     json.dump(update, f, indent=1)
 print(json.dumps(update, indent=1))
+
+def broken(:
